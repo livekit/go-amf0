@@ -1,12 +1,10 @@
 # go-amf0
 
-[![ci](https://github.com/yutopp/go-amf0/actions/workflows/ci.yml/badge.svg)](https://github.com/yutopp/go-amf0/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/yutopp/go-amf0/branch/master/graph/badge.svg?token=01TbR2Rwue)](https://codecov.io/gh/yutopp/go-amf0)
-[![GoDoc](https://godoc.org/github.com/yutopp/go-amf0?status.svg)](http://godoc.org/github.com/yutopp/go-amf0)
-[![Go Report Card](https://goreportcard.com/badge/github.com/yutopp/go-amf0)](https://goreportcard.com/report/github.com/yutopp/go-amf0)
-[![license](https://img.shields.io/github/license/yutopp/go-amf0.svg)](https://github.com/yutopp/go-amf0/blob/master/LICENSE_1_0.txt)
+[![ci](https://github.com/livekit/go-amf0/actions/workflows/ci.yml/badge.svg)](https://github.com/livekit/go-amf0/actions/workflows/ci.yml)
+[![GoDoc](https://pkg.go.dev/badge/github.com/livekit/go-amf0.svg)](https://pkg.go.dev/github.com/livekit/go-amf0)
+[![license](https://img.shields.io/github/license/livekit/go-amf0.svg)](https://github.com/livekit/go-amf0/blob/master/LICENSE_1_0.txt)
 
-AMF0 encoder/decoder library written in Go.
+AMF0 encoder/decoder library written in Go, forked from [github.com/yutopp/go-amf0](https://github.com/yutopp/go-amf0).
 
 - [ ] Decoder
   - [x] Number
@@ -50,7 +48,7 @@ AMF0 encoder/decoder library written in Go.
 ## Installation
 
 ```
-go get github.com/yutopp/go-amf0
+go get github.com/livekit/go-amf0
 ```
 
 ## Licence

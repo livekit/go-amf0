@@ -144,10 +144,7 @@ func (dec *Decoder) decodeBoolean(rv reflect.Value) error {
 		return wrapEOF(err)
 	}
 
-	tf := false
-	if num != 0 {
-		tf = true
-	}
+	tf := num != 0
 
 	rv, err = indirect(rv)
 	if err != nil {
@@ -602,7 +599,7 @@ func wrapEOF(err error) error {
 }
 
 func indirect(rv reflect.Value) (reflect.Value, error) {
-	if rv.Kind() != reflect.Ptr {
+	if rv.Kind() != reflect.Pointer {
 		return reflect.Value{}, &NotAssignableError{
 			Message: "Not pointer",
 			Kind:    rv.Kind(),
