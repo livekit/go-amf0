@@ -81,3 +81,6 @@ func (e *NotAssignableError) Error() string {
 
 // ErrObjectEndMarker ...
 var ErrObjectEndMarker = fmt.Errorf("ObjectEndMarker")
+
+// ErrNestingTooDeep Occurs when objects and arrays are nested deeper than MaxNestingDepth
+var ErrNestingTooDeep = fmt.Errorf("nesting too deep")
