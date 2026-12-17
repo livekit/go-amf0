@@ -8,19 +8,28 @@
 package amf0
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"math"
 	"reflect"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
 
+// MaxNestingDepth Maximum depth of nested objects and arrays accepted by the decoder
+const MaxNestingDepth = 64
+
+const maxStrictArrayPrealloc = 1024
+
 // Decoder Read from the reader and decode them into objects in Golang
 type Decoder struct {
-	r io.Reader
+	r            io.Reader
+	depth        int
+	preallocated bool
 }
 
 // NewDecoder Create a new instance of Decoder
@@ -45,6 +54,15 @@ func (dec *Decoder) decode(rv reflect.Value) error {
 	marker, err := dec.readU8()
 	if err != nil {
 		return err
+	}
+
+	switch Marker(marker) {
+	case MarkerObject, MarkerEcmaArray, MarkerStrictArray:
+		if dec.depth >= MaxNestingDepth {
+			return ErrNestingTooDeep
+		}
+		dec.depth++
+		defer func() { dec.depth-- }()
 	}
 
 	switch Marker(marker) {
@@ -144,10 +162,7 @@ func (dec *Decoder) decodeBoolean(rv reflect.Value) error {
 		return wrapEOF(err)
 	}
 
-	tf := false
-	if num != 0 {
-		tf = true
-	}
+	tf := num != 0
 
 	rv, err = indirect(rv)
 	if err != nil {
@@ -418,17 +433,37 @@ func (dec *Decoder) decodeStrictArray(rv reflect.Value) error {
 		// TODO: Support if possible
 		return fmt.Errorf("unsupported array length: Expected <= %d, Actual = %d", math.MaxInt32, length)
 	}
+	remaining, known := dec.remainingBytes()
+	if known && int(length) > remaining {
+		return &DecodeError{
+			Message: fmt.Sprintf("array length exceeds remaining bytes: Length = %d, Remaining = %d", length, remaining),
+		}
+	}
 
-	if rv.Kind() == reflect.Interface || rv.Kind() == reflect.Slice {
-		if rv.IsNil() {
-			switch rv.Kind() {
-			case reflect.Interface:
-				rv.Set(reflect.ValueOf(make([]interface{}, int(length))))
-				rv = rv.Elem()
-			case reflect.Slice:
-				rv.Set(reflect.MakeSlice(rv.Type(), int(length), int(length)))
+	if (rv.Kind() == reflect.Interface || rv.Kind() == reflect.Slice) && rv.IsNil() {
+		sliceTy := rv.Type()
+		if rv.Kind() == reflect.Interface {
+			sliceTy = reflect.TypeOf([]interface{}{})
+		}
+
+		capacity := min(int(length), maxStrictArrayPrealloc)
+		// Nested arrays share the same remaining bytes, so only one at a time is preallocated in full.
+		if known && !dec.preallocated {
+			capacity = int(length)
+			dec.preallocated = true
+			defer func() { dec.preallocated = false }()
+		}
+		s := reflect.New(sliceTy).Elem()
+		s.Set(reflect.MakeSlice(sliceTy, 0, capacity))
+		for i := 0; i < int(length); i++ {
+			s.Grow(1)
+			s.SetLen(i + 1)
+			if err := dec.decode(s.Index(i).Addr()); err != nil {
+				return err
 			}
 		}
+		rv.Set(s)
+		return nil
 	}
 
 	if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
@@ -507,6 +542,19 @@ func (dec *Decoder) decodeXMLDocument(rv reflect.Value) error {
 
 func (dec *Decoder) decodeTypedObject(rv reflect.Value) error {
 	return fmt.Errorf("not implemented: TypedObject")
+}
+
+func (dec *Decoder) remainingBytes() (int, bool) {
+	switch r := dec.r.(type) {
+	case *bytes.Reader:
+		return r.Len(), true
+	case *bytes.Buffer:
+		return r.Len(), true
+	case *strings.Reader:
+		return r.Len(), true
+	default:
+		return 0, false
+	}
 }
 
 func (dec *Decoder) readU8() (uint8, error) {
@@ -602,7 +650,7 @@ func wrapEOF(err error) error {
 }
 
 func indirect(rv reflect.Value) (reflect.Value, error) {
-	if rv.Kind() != reflect.Ptr {
+	if rv.Kind() != reflect.Pointer {
 		return reflect.Value{}, &NotAssignableError{
 			Message: "Not pointer",
 			Kind:    rv.Kind(),

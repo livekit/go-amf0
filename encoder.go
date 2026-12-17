@@ -43,7 +43,7 @@ func (enc *Encoder) Reset(w io.Writer) {
 
 func (enc *Encoder) encode(rv reflect.Value) error {
 	switch rv.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		return enc.encode(rv.Elem())
 
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
