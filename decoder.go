@@ -27,8 +27,9 @@ const maxStrictArrayPrealloc = 1024
 
 // Decoder Read from the reader and decode them into objects in Golang
 type Decoder struct {
-	r     io.Reader
-	depth int
+	r            io.Reader
+	depth        int
+	preallocated bool
 }
 
 // NewDecoder Create a new instance of Decoder
@@ -432,7 +433,8 @@ func (dec *Decoder) decodeStrictArray(rv reflect.Value) error {
 		// TODO: Support if possible
 		return fmt.Errorf("unsupported array length: Expected <= %d, Actual = %d", math.MaxInt32, length)
 	}
-	if remaining, ok := dec.remainingBytes(); ok && int(length) > remaining {
+	remaining, known := dec.remainingBytes()
+	if known && int(length) > remaining {
 		return &DecodeError{
 			Message: fmt.Sprintf("array length exceeds remaining bytes: Length = %d, Remaining = %d", length, remaining),
 		}
@@ -444,9 +446,18 @@ func (dec *Decoder) decodeStrictArray(rv reflect.Value) error {
 			sliceTy = reflect.TypeOf([]interface{}{})
 		}
 
-		s := reflect.MakeSlice(sliceTy, 0, min(int(length), maxStrictArrayPrealloc))
+		capacity := min(int(length), maxStrictArrayPrealloc)
+		// Nested arrays share the same remaining bytes, so only one at a time is preallocated in full.
+		if known && !dec.preallocated {
+			capacity = int(length)
+			dec.preallocated = true
+			defer func() { dec.preallocated = false }()
+		}
+		s := reflect.New(sliceTy).Elem()
+		s.Set(reflect.MakeSlice(sliceTy, 0, capacity))
 		for i := 0; i < int(length); i++ {
-			s = reflect.Append(s, reflect.Zero(sliceTy.Elem()))
+			s.Grow(1)
+			s.SetLen(i + 1)
 			if err := dec.decode(s.Index(i).Addr()); err != nil {
 				return err
 			}

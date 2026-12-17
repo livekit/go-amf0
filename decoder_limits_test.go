@@ -130,6 +130,63 @@ func TestDecodeStrictArrayLengthNotPreallocated(t *testing.T) {
 	}
 }
 
+func TestDecodeStrictArrayKnownLengthAllocatesOnce(t *testing.T) {
+	const length = 1 << 16
+	bin := make([]byte, 5+length)
+	bin[0] = byte(MarkerStrictArray)
+	binary.BigEndian.PutUint32(bin[1:], length)
+	for i := 5; i < len(bin); i++ {
+		bin[i] = byte(MarkerNull)
+	}
+
+	dec := NewDecoder(nil)
+	allocated := func(v interface{}) uint64 {
+		dec.Reset(bytes.NewReader(bin))
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := dec.Decode(v)
+		runtime.ReadMemStats(&after)
+		require.NoError(t, err)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+
+	// A slice of the right length is decoded in place, so this measures only per-element overhead.
+	sized := make([]interface{}, length)
+	elements := allocated(&sized)
+
+	// Decoding twice with one decoder checks that each decode still preallocates in full.
+	var first, v interface{}
+	allocated(&first)
+	total := allocated(&v)
+	require.Len(t, v, length)
+
+	sliceBytes := uint64(length) * 16
+	require.True(t, total-elements < sliceBytes*3/2, "allocated %d bytes for a %d-byte slice", total-elements, sliceBytes)
+}
+
+func TestDecodeNestedStrictArraysNotPreallocated(t *testing.T) {
+	const payload = 1 << 16
+	bin := make([]byte, MaxNestingDepth*5+payload)
+	for i := 0; i < MaxNestingDepth; i++ {
+		bin[i*5] = byte(MarkerStrictArray)
+		binary.BigEndian.PutUint32(bin[i*5+1:], uint32(len(bin)-(i+1)*5))
+	}
+	for i := MaxNestingDepth * 5; i < len(bin); i++ {
+		bin[i] = byte(MarkerNull)
+	}
+
+	var v interface{}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	err := NewDecoder(bytes.NewReader(bin)).Decode(&v)
+	runtime.ReadMemStats(&after)
+
+	require.Error(t, err)
+	sliceBytes := uint64(len(bin)) * 16
+	allocated := after.TotalAlloc - before.TotalAlloc
+	require.True(t, allocated < sliceBytes*16, "allocated %d bytes for %d nested arrays over %d bytes of input", allocated, MaxNestingDepth, len(bin))
+}
+
 func TestDecodeStrictArrayLongerThanPrealloc(t *testing.T) {
 	const n = 3000
 	bin := []byte{byte(MarkerStrictArray), 0, 0, 0, 0}
