@@ -391,9 +391,8 @@ func (dec *Decoder) decodeECMAArray(rv reflect.Value) error {
 	_ = numElems
 
 	var key string
-	value := reflect.New(rv.Type().Elem())
-
 	for {
+		value := reflect.New(rv.Type().Elem())
 		isEnd, err := dec.decodeObjectProperty(&key, value)
 		if err != nil {
 			return err
