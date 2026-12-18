@@ -279,6 +279,49 @@ func TestDecodeECMAArray(t *testing.T) {
 	})
 }
 
+func TestDecodeECMAArrayContainersAfterOtherProperties(t *testing.T) {
+	bin := []byte{
+		0x08,
+		0x00, 0x00, 0x00, 0x05,
+		// n: 1.0
+		0x00, 0x01, 0x6e,
+		0x00, 0x3f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		// e: ECMA array {a: nil}
+		0x00, 0x01, 0x65,
+		0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x61, 0x05, 0x00, 0x00, 0x09,
+		// s: strict array [nil]
+		0x00, 0x01, 0x73,
+		0x0a, 0x00, 0x00, 0x00, 0x01, 0x05,
+		// o: object {a: nil}
+		0x00, 0x01, 0x6f,
+		0x03, 0x00, 0x01, 0x61, 0x05, 0x00, 0x00, 0x09,
+		// z: true
+		0x00, 0x01, 0x7a,
+		0x01, 0x01,
+		// End
+		0x00, 0x00, 0x09,
+	}
+	want := map[string]interface{}{
+		"n": 1.0,
+		"e": ECMAArray{"a": nil},
+		"s": []interface{}{nil},
+		"o": map[string]interface{}{"a": nil},
+		"z": true,
+	}
+
+	t.Run("assignable to interface{}", func(t *testing.T) {
+		var v interface{}
+		require.NoError(t, NewDecoder(bytes.NewReader(bin)).Decode(&v))
+		require.Equal(t, ECMAArray(want), v)
+	})
+
+	t.Run("assignable to map", func(t *testing.T) {
+		var v map[string]interface{}
+		require.NoError(t, NewDecoder(bytes.NewReader(bin)).Decode(&v))
+		require.Equal(t, want, v)
+	})
+}
+
 func TestDecodeStrictArraySame(t *testing.T) {
 	bin := []byte{
 		// Strict Array Marker
